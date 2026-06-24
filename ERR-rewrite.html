@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ERR 다시 쓰기</title>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+<style>
+  :root{
+    --sidebar:#1b1f24; --panel:#23282f; --line:#3a414a; --accent:#e8b14a;
+    --accent2:#5ab0d6; --text:#e9eaec; --muted:#9aa3ad; --tv-screen:#efe7d2;
+  }
+  *{box-sizing:border-box; -webkit-user-select:none; user-select:none;}
+  html,body{margin:0; height:100%; font-family:'Helvetica Neue',Arial,'Apple SD Gothic Neo','Malgun Gothic',sans-serif; background:#0e1013; color:var(--text); overflow:hidden;}
+  #app{display:flex; height:100vh; width:100vw;}
+
+  /* ===== Sidebar ===== */
+  #sidebar{width:312px; flex:0 0 312px; background:var(--sidebar); border-right:1px solid var(--line);
+    height:100%; overflow-y:auto; padding:14px 14px 60px; scrollbar-width:thin;}
+  #sidebar::-webkit-scrollbar{width:8px;} #sidebar::-webkit-scrollbar-thumb{background:#39414b; border-radius:4px;}
+  .brand{font-size:20px; font-weight:800; letter-spacing:.5px; color:var(--accent); margin:2px 0 2px;}
+  .brand small{display:block; font-size:11px; color:var(--muted); font-weight:500; letter-spacing:.3px; margin-top:3px;}
+  .sec{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 12px; margin-top:12px;}
+  .sec h3{margin:0 0 9px; font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:var(--accent2);}
+  label.fld{display:block; font-size:11px; color:var(--muted); margin:8px 0 4px;}
+  input[type=text], select, textarea{width:100%; background:#14181d; color:var(--text); border:1px solid var(--line);
+    border-radius:7px; padding:8px 9px; font-size:13px; font-family:inherit;}
+  input[type=text]:focus, select:focus{outline:none; border-color:var(--accent);}
+  .btn{cursor:pointer; border:1px solid var(--line); background:#2c333b; color:var(--text);
+    border-radius:8px; padding:9px 10px; font-size:12.5px; font-family:inherit; transition:.12s;}
+  .btn:hover{background:#39424c; border-color:var(--accent);}
+  .btn.primary{background:var(--accent); color:#1b1300; border-color:var(--accent); font-weight:700;}
+  .btn.wide{width:100%; margin-top:8px;}
+  .btn.big{width:100%; padding:13px; font-size:14px; font-weight:700; margin-top:9px;}
+  .row{display:flex; gap:7px; flex-wrap:wrap;}
+  .swatches{display:flex; gap:7px; flex-wrap:wrap; margin-bottom:8px;}
+  .swatch{width:28px; height:28px; border-radius:6px; cursor:pointer; border:2px solid #00000040;}
+  .swatch.sel{border-color:#fff; box-shadow:0 0 0 2px var(--accent);}
+  .circuit-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:6px;}
+  .circuit-grid canvas{width:100%; aspect-ratio:1; background:#2a2a2a; border:1px solid var(--line);
+    border-radius:6px; cursor:pointer; display:block;}
+  .circuit-grid canvas.sel{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent);}
+  .modes{display:flex; gap:4px;}
+  .modes .btn{flex:1; padding:9px 4px; text-align:center; font-size:11.5px;}
+  .modes .btn.act{background:var(--accent2); color:#04222e; border-color:var(--accent2); font-weight:700;}
+  .tv-spawn{display:grid; grid-template-columns:1fr 1fr; gap:7px;}
+  .tv-spawn .btn{font-size:11.5px; padding:10px 6px; text-align:center; line-height:1.25;}
+  .brush-w{display:flex; gap:6px;}
+  .brush-w .btn{flex:1; text-align:center;}
+  .brush-w .btn.act{background:var(--accent2); color:#04222e; border-color:var(--accent2); font-weight:700;}
+  .hint{font-size:10.5px; color:var(--muted); line-height:1.5; margin-top:7px;}
+
+  /* ===== Lang tabs ===== */
+  #langTabs{position:fixed; top:12px; right:16px; z-index:600; display:flex; gap:6px;
+    background:#161a1fcc; backdrop-filter:blur(6px); padding:6px 8px; border-radius:30px; border:1px solid var(--line);}
+  .flagbtn{font-size:20px; cursor:pointer; background:none; border:none; padding:2px 5px; border-radius:50%; filter:grayscale(.7) opacity(.6); transition:.15s;}
+  .flagbtn.act{filter:none; transform:scale(1.18);}
+
+  /* ===== Workspace ===== */
+  #workspace{flex:1; position:relative; overflow:hidden; background:#2d6c66;}
+  #bgCanvas{position:absolute; inset:0; width:100%; height:100%; z-index:1;}
+  #stage{position:absolute; inset:0; z-index:2;}
+  #stage.draw-bg{pointer-events:none;}
+
+  /* circuit tile */
+  .tile{position:absolute; z-index:5; touch-action:none;}
+  .tile canvas{width:100%; height:100%; display:block; border-radius:4px;}
+  .tile .res{position:absolute; right:-7px; bottom:-7px; width:16px; height:16px; background:var(--accent);
+    border:2px solid #1b1300; border-radius:3px; cursor:nwse-resize; opacity:0; transition:.1s; z-index:10;}
+  .tile:hover .res{opacity:1;}
+
+  /* ===== TV component (Danton-style vintage wood + brass) ===== */
+  .tv-parent{position:absolute; z-index:8;}
+  .tv-body{position:absolute; inset:0; transform-origin:center center; will-change:transform; cursor:grab;}
+  .tv-parent.selected .tv-body{cursor:grabbing;}
+  /* warm wood grain overlay shared by wood skins */
+  .tv-body.wood-grain::before{content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:repeating-linear-gradient(91deg, #00000022 0 2px, #ffffff0d 2px 5px, #00000014 5px 9px);
+    mix-blend-mode:overlay; opacity:.7;}
+  .knob{position:absolute; border-radius:50%;
+    background:radial-gradient(circle at 36% 32%, #f4d488, #9a7016 70%, #5e430a);
+    box-shadow:inset 0 0 4px #0008, 0 1px 2px #0006;}
+  .grille{position:absolute; border-radius:4px; background:#1c130a;
+    background-image:repeating-linear-gradient(0deg,#caa46a 0 2px, #2a1c0e 2px 6px); opacity:.9;}
+  .lattice{position:absolute;
+    background:repeating-linear-gradient(45deg,#caa46a 0 2px,transparent 2px 11px),
+               repeating-linear-gradient(-45deg,#caa46a 0 2px,transparent 2px 11px), #3a2410;}
+
+  /* screen: round brass-bezel CRT */
+  .tv-screen{position:absolute; overflow:hidden; transform-origin:center center; background:var(--tv-screen);}
+  .tv-screen.round{border-radius:50%;}
+  .tv-screen .bezel{position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:6;
+    box-shadow:0 0 0 4px #caa44e, 0 0 0 8px #8a6712, 0 0 0 10px #5e470c, inset 0 0 22px #0007;}
+  .tv-screen .glow{position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:1; opacity:.55;
+    background:
+      radial-gradient(closest-side at 30% 28%, #7fd0ff88, transparent 70%),
+      radial-gradient(closest-side at 72% 70%, #ff9ad588, transparent 70%),
+      radial-gradient(closest-side at 60% 30%, #b8ff9a77, transparent 70%),
+      linear-gradient(135deg,#cfe6dd,#e9e2cf);}
+  .tv-screen textarea{position:absolute; inset:0; width:100%; height:100%; background:transparent; border:none;
+    resize:none; color:#1d1407; font-size:15px; line-height:1.4; padding:10% 8%; text-align:center; font-weight:700;
+    white-space:pre-wrap; z-index:4; -webkit-user-select:text; user-select:text; text-shadow:0 1px 0 #fff6;}
+  .tv-screen .localcv{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:5;}
+
+  /* controls + handles (children of parent -> always upright) */
+  .tv-parent .ctrl{position:absolute; left:50%; transform:translateX(-50%); top:-48px; display:none;
+    gap:4px; background:#11151ae6; backdrop-filter:blur(5px); padding:5px 6px; border-radius:9px;
+    border:1px solid var(--line); z-index:40; white-space:nowrap;}
+  .tv-parent.selected .ctrl{display:flex;}
+  .ctrl button{cursor:pointer; background:#2c333b; border:1px solid var(--line); color:#fff; border-radius:6px;
+    font-size:13px; padding:5px 8px; line-height:1;}
+  .ctrl button:hover{background:var(--accent); color:#1b1300;}
+  .ctrl button.lockon{background:var(--accent2); color:#04222e;}
+  .bridge{position:absolute; left:-10px; right:-10px; top:-48px; height:52px; z-index:35; display:none;}
+  .tv-parent.selected .bridge{display:block;}
+  .rot-handle{position:absolute; left:50%; transform:translateX(-50%); top:-78px; width:18px; height:18px;
+    background:var(--accent2); border:2px solid #04222e; border-radius:50%; cursor:grab; z-index:42; display:none;}
+  .tv-parent.selected .rot-handle{display:block;}
+  .rot-handle::after{content:''; position:absolute; left:50%; top:15px; width:2px; height:30px; background:var(--accent2); transform:translateX(-50%);}
+  .res-handle{position:absolute; width:18px; height:18px; background:var(--accent); border:2px solid #1b1300;
+    border-radius:3px; cursor:nwse-resize; z-index:41; display:none; transform:translate(-50%,-50%);}
+  .tv-parent.selected .res-handle{display:block;}
+  .tv-parent.selected .tv-body{outline:2px dashed #ffffff66; outline-offset:3px;}
+
+  /* ===== AR overlay ===== */
+  #arOverlay{position:fixed; inset:0; z-index:1000; background:#05080b; display:none; flex-direction:column;}
+  #arOverlay.on{display:flex;}
+  #arTop{display:flex; justify-content:space-between; align-items:center; padding:12px 18px; color:#fff;
+    background:#0c1116; border-bottom:1px solid var(--line);}
+  #arTop b{color:var(--accent);}
+  #arClose{cursor:pointer; background:#2c333b; border:1px solid var(--line); color:#fff; border-radius:8px; padding:8px 14px; font-size:14px;}
+  model-viewer{flex:1; width:100%; background:radial-gradient(circle at 50% 30%, #1c2630, #05080b);}
+  #arNote{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; color:#cfd6dd;
+    pointer-events:none; z-index:5; max-width:420px; padding:20px;}
+  #arNote h2{color:var(--accent); margin:0 0 10px;}
+  #arNote p{font-size:13px; line-height:1.6; color:var(--muted);}
+  #arQR{position:absolute; top:78px; right:18px; z-index:9; width:268px; background:#0f141aee;
+    border:1px solid var(--line); border-radius:12px; padding:14px; text-align:center; box-shadow:0 8px 26px #000a;}
+  #arQRtitle{color:var(--accent); font-size:13px; font-weight:700; margin-bottom:10px;}
+  #arQRcanvas{width:232px; height:232px; image-rendering:pixelated; background:#fff; border-radius:6px;}
+  #arQRdesc{font-size:11.5px; color:#aeb6bf; margin-top:10px; line-height:1.5;}
+  #arQRdesc b{color:#e9eaec;}
+  #arQRurl{font-size:9.5px; color:#5f6b76; margin-top:8px; word-break:break-all; max-height:42px; overflow:auto;}
+  #arQRwarn{font-size:10.5px; color:var(--accent); margin-top:7px; line-height:1.45;}
+  @media (max-width:760px){ #arQR{display:none;} }
+  #arStatus{position:absolute; left:50%; bottom:78px; transform:translateX(-50%); z-index:9; display:none;
+    max-width:78%; text-align:center; background:#0c1116e6; border:1px solid var(--line); color:#e9eaec;
+    border-radius:10px; padding:11px 16px; font-size:13px; line-height:1.5;}
+  #arInApp{display:none; background:#3a2c0a; color:#ffdf9e; border-bottom:1px solid #6b4f12;
+    padding:9px 16px; font-size:12.5px; line-height:1.5; text-align:center;}
+</style>
+</head>
+<body>
+
+<div id="langTabs">
+  <button class="flagbtn act" data-lang="ko">🇰🇷</button>
+  <button class="flagbtn" data-lang="en">🇺🇸</button>
+  <button class="flagbtn" data-lang="zh">🇨🇳</button>
+</div>
+
+<div id="app">
+  <!-- ============ SIDEBAR ============ -->
+  <aside id="sidebar">
+    <div class="brand" data-i="title">ERR 다시 쓰기</div>
+    <div class="brand"><small data-i="subtitle">백남준 &lt;Evolution · Revolution · Resolution&gt; 오마주 · 9학년 인터랙티브 키트</small></div>
+
+    <div class="sec">
+      <h3 data-i="sec_country">국가 · 국기 설정</h3>
+      <label class="fld" data-i="lbl_country_name">국가 이름</label>
+      <input type="text" id="countryName" value="대한민국">
+      <label class="fld" data-i="lbl_country_flag">공식 국기 선택</label>
+      <select id="countryFlag"></select>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_person">탐구 인물 설정</h3>
+      <label class="fld" data-i="lbl_person">혁명가 · 철학자</label>
+      <input type="text" id="personName" value="다산 정약용">
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_bg">바탕색 지정</h3>
+      <div class="swatches" id="bgSwatches"></div>
+      <button class="btn wide" id="bgPrecise" data-i="btn_precise">🎨 정밀창 열기</button>
+      <input type="color" id="bgColorInput" value="#2d6c66" style="position:absolute;opacity:0;width:0;height:0;">
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_circuit">전자회로도 타일 배치</h3>
+      <div class="circuit-grid" id="circuitGrid"></div>
+      <button class="btn wide" id="addTile" data-i="btn_addtile">+ 회로도 타일 추가</button>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_mode">작업 모드 전환</h3>
+      <div class="modes" id="modeTabs">
+        <button class="btn act" data-mode="move" data-i="mode_move">조립 / 이동</button>
+        <button class="btn" data-mode="tv" data-i="mode_tv">TV에 그리기</button>
+        <button class="btn" data-mode="bg" data-i="mode_bg">배경에 그리기</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_brush">브러시 설정</h3>
+      <label class="fld" data-i="lbl_brush_color">브러시 색상</label>
+      <input type="color" id="brushColor" value="#d83a3a" style="height:34px;padding:3px;">
+      <label class="fld" data-i="lbl_brush_w">선 굵기</label>
+      <div class="brush-w" id="brushW">
+        <button class="btn" data-w="2" data-i="w_thin">Thin</button>
+        <button class="btn act" data-w="5" data-i="w_med">Medium</button>
+        <button class="btn" data-w="11" data-i="w_thick">Thick</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_textsize">TV 글자 크기</h3>
+      <div class="brush-w" id="tvFsWrap" style="align-items:center;">
+        <button class="btn" data-fs="-2" style="flex:0 0 38px;font-weight:700;">A−</button>
+        <input type="range" id="tvFs" min="10" max="44" value="15" style="flex:1;">
+        <button class="btn" data-fs="2" style="flex:0 0 38px;font-weight:700;">A＋</button>
+      </div>
+      <p class="hint" data-i="hint_textsize">선택한 TV 화면의 글자 크기를 조절합니다. 선택된 TV가 없으면 모든 화면에 적용됩니다.</p>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_tv">TV 컴포넌트 추가</h3>
+      <div class="tv-spawn" id="tvSpawn">
+        <button class="btn" data-skin="round" data-i="tv_round">둥근 모니터<br>(머리)</button>
+        <button class="btn" data-skin="wood" data-i="tv_wood">목재 CRT TV</button>
+        <button class="btn" data-skin="radio" data-i="tv_radio">라디오 결합형</button>
+        <button class="btn" data-skin="console" data-i="tv_console">대형 콘솔장</button>
+        <button class="btn" data-skin="wing" data-i="tv_wing">사선 날개 패널</button>
+        <button class="btn" data-skin="dual" data-i="tv_dual">화면 분할 듀얼</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="sec_exhibit">최종 전시 모드</h3>
+      <button class="btn big primary" id="saveBtn" data-i="btn_save">📸 현재 작품 저장</button>
+      <button class="btn big" id="arBtn" data-i="btn_ar">🕶️ AR에서 360도 보기</button>
+      <p class="hint" data-i="hint">조립/이동 모드에서 TV를 드래그·회전·크기조절 하세요. 상단 핸들로 자유 회전, 우하단 핸들로 크기 조절, 🔓로 화면 정립을 고정합니다.</p>
+    </div>
+  </aside>
+
+  <!-- ============ WORKSPACE ============ -->
+  <main id="workspace">
+    <canvas id="bgCanvas"></canvas>
+    <div id="stage"></div>
+  </main>
+</div>
+
+<!-- ============ AR OVERLAY ============ -->
+<div id="arOverlay">
+  <div id="arTop">
+    <div><b data-i="ar_title">ERR · AR 360° 전시</b> &nbsp;<span data-i="ar_caption" style="font-size:12px;color:#9aa3ad;">스마트폰에서 AR 버튼을 눌러 실제 공간에 배치하세요</span></div>
+    <button id="arClose" data-i="ar_close">✕ 닫기</button>
+  </div>
+  <div id="arInApp" data-i="ar_inapp"></div>
+  <model-viewer id="mv" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look"
+    ar-scale="auto" ar-placement="floor" shadow-intensity="1" exposure="1.05" loading="eager" reveal="auto"
+    environment-image="neutral" camera-orbit="0deg 75deg auto" touch-action="pan-y"
+    alt="ERR TV robot">
+    <div id="arStatus"></div>
+    <button slot="ar-button" id="arEnter" data-i="ar_enter" style="position:absolute;right:18px;bottom:20px;
+      background:var(--accent);color:#1b1300;border:none;border-radius:10px;padding:12px 16px;font-size:14px;font-weight:700;cursor:pointer;z-index:8;">
+      📱 실제 공간에 배치 (AR)</button>
+    <div id="arNote">
+      <h2 data-i="ar_sim">3D 작품 미리보기</h2>
+      <p data-i="ar_simdesc">조립한 TV 로봇이 3D 모델로 변환되었습니다. 커서로 드래그하면 360도 회전, 휠/핀치로 확대·축소됩니다. 스마트폰(안드로이드 Chrome)에서는 우하단 “실제 공간에 배치” 버튼으로 AR 실행이 가능합니다.</p>
+      <p id="arSummary" style="font-size:11px;color:#7f8893;margin-top:14px;border-top:1px solid #2a3038;padding-top:10px;"></p>
+    </div>
+  </model-viewer>
+  <div id="arQR">
+    <div id="arQRtitle" data-i="qr_title">📷 휴대폰으로 스캔 → 실제 공간 AR</div>
+    <canvas id="arQRcanvas"></canvas>
+    <div id="arQRdesc" data-i="qr_desc">아이폰: <b>WebXR Viewer</b> 앱 · 안드로이드: <b>Chrome</b>으로 스캔</div>
+    <div id="arQRurl"></div>
+    <div id="arQRwarn"></div>
+  </div>
+</div>
+
+<script>
+/* ===== Minimal QR Code encoder (byte mode, versions 1-10, EC level L/M) — original implementation ===== */
+var QR = (function(){
+  var EXP=new Array(512), LOG=new Array(256);
+  (function(){ var x=1; for(var i=0;i<255;i++){ EXP[i]=x; LOG[x]=i; x<<=1; if(x&0x100) x^=0x11D; }
+    for(var i=255;i<512;i++) EXP[i]=EXP[i-255]; })();
+  function gmul(a,b){ if(a===0||b===0) return 0; return EXP[LOG[a]+LOG[b]]; }
+  function rsGen(deg){ var poly=[1]; for(var i=0;i<deg;i++){ var np=new Array(poly.length+1).fill(0);
+      for(var j=0;j<poly.length;j++){ np[j]^=gmul(poly[j],EXP[i]); np[j+1]^=poly[j]; } poly=np; }
+      return poly.reverse(); }
+  function rsEnc(data, ecLen){ var gen=rsGen(ecLen); var res=new Array(ecLen).fill(0);
+    for(var i=0;i<data.length;i++){ var factor=data[i]^res[0]; res.shift(); res.push(0);
+      for(var j=0;j<ecLen;j++) res[j]^=gmul(gen[j+1],factor); } return res; }
+  var DATACW={1:[19,16],2:[34,28],3:[55,44],4:[80,64],5:[108,86],6:[136,108],7:[156,124],8:[194,154],9:[232,182],10:[274,216],
+    11:[324,254],12:[370,290],13:[428,334],14:[461,365],15:[523,415]};
+  var ECTBL={1:[[7,[[1,19]]],[10,[[1,16]]]],2:[[10,[[1,34]]],[16,[[1,28]]]],3:[[15,[[1,55]]],[26,[[1,44]]]],
+    4:[[20,[[1,80]]],[18,[[2,32]]]],5:[[26,[[1,108]]],[24,[[2,43]]]],6:[[18,[[2,68]]],[16,[[4,27]]]],
+    7:[[20,[[2,78]]],[18,[[4,31]]]],8:[[24,[[2,97]]],[22,[[2,38],[2,39]]]],9:[[30,[[2,116]]],[22,[[3,36],[2,37]]]],
+    10:[[18,[[2,68],[2,69]]],[26,[[4,43],[1,44]]]],
+    11:[[20,[[4,81]]],[30,[[1,50],[4,51]]]],12:[[24,[[2,92],[2,93]]],[22,[[6,36],[2,37]]]],
+    13:[[26,[[4,107]]],[22,[[8,37],[1,38]]]],14:[[30,[[3,115],[1,116]]],[24,[[4,40],[5,41]]]],
+    15:[[22,[[5,87],[1,88]]],[24,[[5,41],[5,42]]]]};
+  var ALIGN={1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34],7:[6,22,38],8:[6,24,42],9:[6,26,46],10:[6,28,50],
+    11:[6,30,54],12:[6,32,58],13:[6,34,62],14:[6,26,46,66],15:[6,26,48,70]};
+  function toBytes(str){ var out=[]; for(var i=0;i<str.length;i++){ var c=str.charCodeAt(i);
+    if(c<0x80) out.push(c); else if(c<0x800){ out.push(0xC0|(c>>6),0x80|(c&0x3F)); }
+    else if(c>=0xD800&&c<0xDC00){ var c2=str.charCodeAt(++i); var u=0x10000+((c-0xD800)<<10)+(c2-0xDC00);
+      out.push(0xF0|(u>>18),0x80|((u>>12)&0x3F),0x80|((u>>6)&0x3F),0x80|(u&0x3F)); }
+    else { out.push(0xE0|(c>>12),0x80|((c>>6)&0x3F),0x80|(c&0x3F)); } } return out; }
+  function pickVersion(byteLen, level){ for(var v=1;v<=15;v++){ var cap=DATACW[v][level]; var lenBits=(v>=10)?16:8;
+    if(Math.ceil((4+lenBits+8*byteLen)/8)<=cap) return v; } return -1; }
+  function buildBitStream(bytes, version, level){ var cap=DATACW[version][level]; var bits=[];
+    function push(val,n){ for(var i=n-1;i>=0;i--) bits.push((val>>i)&1); }
+    push(0b0100,4); push(bytes.length, version>=10?16:8);
+    for(var i=0;i<bytes.length;i++) push(bytes[i],8);
+    var capBits=cap*8; push(0, Math.min(4, capBits-bits.length)); while(bits.length%8) bits.push(0);
+    var pad=[0xEC,0x11], pi=0; while(bits.length<capBits){ push(pad[pi%2],8); pi++; }
+    var cw=[]; for(var i=0;i<bits.length;i+=8){ var b=0; for(var j=0;j<8;j++) b=(b<<1)|bits[i+j]; cw.push(b); } return cw; }
+  function makeCodewords(dataCW, version, level){ var ec=ECTBL[version][level]; var ecLen=ec[0]; var groups=ec[1];
+    var blocks=[], idx=0; groups.forEach(function(g){ for(var b=0;b<g[0];b++){ var d=dataCW.slice(idx,idx+g[1]); idx+=g[1];
+      blocks.push({data:d, ec:rsEnc(d,ecLen)}); } });
+    var maxD=0; blocks.forEach(function(b){ if(b.data.length>maxD) maxD=b.data.length; }); var out=[];
+    for(var i=0;i<maxD;i++) blocks.forEach(function(b){ if(i<b.data.length) out.push(b.data[i]); });
+    for(var i=0;i<ecLen;i++) blocks.forEach(function(b){ out.push(b.ec[i]); }); return out; }
+  function makeMatrix(version){ var size=version*4+17; var m=[], rv=[];
+    for(var r=0;r<size;r++){ m.push(new Array(size).fill(0)); rv.push(new Array(size).fill(false)); }
+    function setF(r,c,v){ m[r][c]=v; rv[r][c]=true; }
+    function finder(r0,c0){ for(var r=-1;r<=7;r++) for(var c=-1;c<=7;c++){ var rr=r0+r, cc=c0+c;
+      if(rr<0||cc<0||rr>=size||cc>=size) continue;
+      var v=(r>=0&&r<=6&&(c===0||c===6))||(c>=0&&c<=6&&(r===0||r===6))||(r>=2&&r<=4&&c>=2&&c<=4)?1:0; setF(rr,cc,v); } }
+    finder(0,0); finder(0,size-7); finder(size-7,0);
+    for(var i=8;i<size-8;i++){ var v=(i%2===0)?1:0; if(!rv[6][i]) setF(6,i,v); if(!rv[i][6]) setF(i,6,v); }
+    var ap=ALIGN[version], last=ap.length-1;
+    for(var i=0;i<ap.length;i++) for(var j=0;j<ap.length;j++){
+      if((i===0&&j===0)||(i===0&&j===last)||(i===last&&j===0)) continue; var r=ap[i], c=ap[j];
+      for(var dr=-2;dr<=2;dr++) for(var dc=-2;dc<=2;dc++){ var v=(Math.max(Math.abs(dr),Math.abs(dc))!==1)?1:0; setF(r+dr,c+dc,v); } }
+    setF(size-8,8,1);
+    for(var i=0;i<9;i++){ if(!rv[8][i]) rv[8][i]=true; if(!rv[i][8]) rv[i][8]=true; }
+    for(var i=0;i<8;i++){ rv[8][size-1-i]=true; rv[size-1-i][8]=true; }
+    if(version>=7){ for(var i=0;i<6;i++) for(var j=0;j<3;j++){ rv[i][size-11+j]=true; rv[size-11+j][i]=true; } }
+    return {size:size,m:m,reserved:rv}; }
+  function placeData(mat, cws){ var size=mat.size, m=mat.m, rv=mat.reserved; var bits=[];
+    for(var i=0;i<cws.length;i++) for(var j=7;j>=0;j--) bits.push((cws[i]>>j)&1);
+    var bi=0, up=true;
+    for(var col=size-1; col>0; col-=2){ if(col===6) col--;
+      for(var t=0;t<size;t++){ var row=up?(size-1-t):t;
+        for(var c=0;c<2;c++){ var cc=col-c; if(rv[row][cc]) continue; m[row][cc]=bi<bits.length?bits[bi]:0; bi++; } } up=!up; } }
+  function maskFn(id,r,c){ switch(id){ case 0:return (r+c)%2===0; case 1:return r%2===0; case 2:return c%3===0;
+    case 3:return (r+c)%3===0; case 4:return (Math.floor(r/2)+Math.floor(c/3))%2===0; case 5:return ((r*c)%2)+((r*c)%3)===0;
+    case 6:return (((r*c)%2)+((r*c)%3))%2===0; case 7:return (((r+c)%2)+((r*c)%3))%2===0; } }
+  function applyMask(mat, id){ var size=mat.size, m=mat.m, rv=mat.reserved; var out=[];
+    for(var r=0;r<size;r++){ out.push(m[r].slice()); for(var c=0;c<size;c++){ if(!rv[r][c] && maskFn(id,r,c)) out[r][c]^=1; } } return out; }
+  function penalty(m){ var size=m.length, p=0;
+    for(var dir=0;dir<2;dir++) for(var r=0;r<size;r++){ var run=1,prev=-1;
+      for(var c=0;c<size;c++){ var v=dir?m[c][r]:m[r][c]; if(v===prev) run++; else { if(run>=5) p+=run-2; run=1; prev=v; } } if(run>=5) p+=run-2; }
+    for(var r=0;r<size-1;r++) for(var c=0;c<size-1;c++){ var v=m[r][c]; if(v===m[r][c+1]&&v===m[r+1][c]&&v===m[r+1][c+1]) p+=3; }
+    var pa=[1,0,1,1,1,0,1,0,0,0,0].join(''), pb=[0,0,0,0,1,0,1,1,1,0,1].join('');
+    function ck(arr){ var s=arr.join(''),cnt=0,idx=-1; while((idx=s.indexOf(pa,idx+1))!==-1) cnt++; idx=-1; while((idx=s.indexOf(pb,idx+1))!==-1) cnt++; return cnt; }
+    for(var r=0;r<size;r++){ var ra=[],ca=[]; for(var c=0;c<size;c++){ ra.push(m[r][c]); ca.push(m[c][r]); } p+=40*ck(ra); p+=40*ck(ca); }
+    var dark=0; for(var r=0;r<size;r++) for(var c=0;c<size;c++) dark+=m[r][c];
+    p+=Math.floor(Math.abs(dark/(size*size)*100-50)/5)*10; return p; }
+  function formatBits(level, maskId){ var ecInd=level===0?0b01:0b00; var data=(ecInd<<3)|maskId; var rem=data;
+    for(var i=0;i<10;i++){ rem=(rem<<1); if(rem&(1<<10)) rem^=0b10100110111; }
+    var bits=((data<<10)|(rem&0x3FF))^0b101010000010010; var arr=[]; for(var i=14;i>=0;i--) arr.push((bits>>i)&1); return arr; }
+  function placeFormat(m, size, fb){ var pos=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    for(var i=0;i<15;i++) m[pos[i][0]][pos[i][1]]=fb[i];
+    var p2=[[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+    for(var i=0;i<15;i++) m[p2[i][0]][p2[i][1]]=fb[i]; }
+  function versionBits(version){ var rem=version; for(var i=0;i<12;i++){ rem=(rem<<1); if(rem&(1<<12)) rem^=0b1111100100101; }
+    var bits=(version<<12)|(rem&0xFFF); var arr=[]; for(var i=17;i>=0;i--) arr.push((bits>>i)&1); return arr; }
+  function placeVersion(m, size, vb){ if(!vb) return; for(var i=0;i<6;i++) for(var j=0;j<3;j++){ var b=vb[17-(i*3+j)]; m[i][size-11+j]=b; m[size-11+j][i]=b; } }
+  function encode(text, levelStr){ var level=(levelStr==='M')?1:0; var bytes=toBytes(text);
+    var version=pickVersion(bytes.length, level);
+    if(version<0){ if(level===1){ level=0; version=pickVersion(bytes.length,0); } if(version<0) throw new Error('QR: data too long ('+bytes.length+' bytes)'); }
+    var dataCW=buildBitStream(bytes, version, level); var allCW=makeCodewords(dataCW, version, level);
+    var mat=makeMatrix(version); placeData(mat, allCW);
+    var bestP=Infinity, bestMasked=null;
+    for(var id=0; id<8; id++){ var masked=applyMask(mat,id); placeFormat(masked, mat.size, formatBits(level,id));
+      if(version>=7) placeVersion(masked, mat.size, versionBits(version)); var p=penalty(masked);
+      if(p<bestP){ bestP=p; bestMasked=masked; } }
+    return {size:mat.size, modules:bestMasked, version:version, level:(level?'M':'L')}; }
+  return { encode:encode };
+})();
+</script>
+
+<script>
+/* =========================================================
+   ERR Re-write — single-file prototype
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* ---------- Localization ---------- */
+const I18N = {
+  ko:{ title:"ERR 다시 쓰기", subtitle:"백남준 <Evolution · Revolution · Resolution> 오마주 · 9학년 인터랙티브 키트",
+    sec_country:"국가 · 국기 설정", lbl_country_name:"국가 이름", lbl_country_flag:"공식 국기 선택",
+    sec_person:"탐구 인물 설정", lbl_person:"혁명가 · 철학자",
+    sec_bg:"바탕색 지정", btn_precise:"🎨 정밀창 열기",
+    sec_circuit:"전자회로도 타일 배치", btn_addtile:"+ 회로도 타일 추가",
+    sec_mode:"작업 모드 전환", mode_move:"조립 / 이동", mode_tv:"TV에 그리기", mode_bg:"배경에 그리기",
+    sec_brush:"브러시 설정", lbl_brush_color:"브러시 색상", lbl_brush_w:"선 굵기", w_thin:"Thin", w_med:"Medium", w_thick:"Thick",
+    sec_textsize:"TV 글자 크기", hint_textsize:"선택한 TV 화면의 글자 크기를 조절합니다. 선택된 TV가 없으면 모든 화면에 적용됩니다.",
+    sec_tv:"TV 컴포넌트 추가", tv_round:"둥근 모니터<br>(머리)", tv_wood:"목재 CRT TV", tv_radio:"라디오 결합형",
+    tv_console:"대형 콘솔장", tv_wing:"사선 날개 패널", tv_dual:"화면 분할 듀얼",
+    sec_exhibit:"최종 전시 모드", btn_save:"📸 현재 작품 저장", btn_ar:"🕶️ AR에서 360도 보기",
+    hint:"조립/이동 모드에서 TV를 드래그·회전·크기조절 하세요. 상단 핸들로 자유 회전, 우하단 핸들로 크기 조절, 🔓로 화면 정립을 고정합니다.",
+    ar_title:"ERR · AR 360° 전시", ar_caption:"커서로 360° 회전 · 스마트폰에서 실제 공간에 배치", ar_close:"✕ 닫기", ar_enter:"📱 실제 공간에 배치 (AR)",
+    ar_sim:"3D 작품 미리보기", ar_simdesc:"조립한 TV 로봇이 3D 모델로 변환되었습니다. 커서로 드래그하면 360도 회전, 휠/핀치로 확대·축소됩니다. 스마트폰(안드로이드 Chrome)에서는 우하단 “실제 공간에 배치” 버튼으로 AR 실행이 가능합니다.",
+    qr_title:"📷 휴대폰으로 스캔 → 실제 공간 AR", qr_desc:"아이폰: <b>Safari</b>(AR Quick Look) · 안드로이드: <b>Chrome</b>(Scene Viewer)로 여세요. ⚠️ WebXR Viewer 앱은 더 이상 지원되지 않습니다.",
+    qr_toolong:"※ 디자인이 너무 커서 QR에 담지 못했습니다. 휴대폰에는 기본 장면이 표시됩니다.",
+    qr_filewarn:"※ 로컬 파일(file://)은 휴대폰에서 열 수 없습니다. 같은 Wi‑Fi의 웹서버(http/https)에 올린 뒤 스캔하세요.",
+    ar_loading:"3D 모델 로딩 중…",
+    ar_loadslow:"로딩이 지연됩니다. 휴대폰이라면 이 페이지를 <b>Safari(아이폰)</b> 또는 <b>Chrome(안드로이드)</b>으로 여세요. WebXR Viewer 앱은 작동하지 않습니다. (그리고 file://이 아닌 http/https 주소여야 합니다.)",
+    ar_loaderr:"모델을 불러오지 못했습니다. 인터넷 연결과 브라우저(아이폰=Safari, 안드로이드=Chrome)를 확인하세요.",
+    ar_inapp:"⚠️ 앱 내장 브라우저로 열렸습니다. AR이 안 되면 우측 상단 메뉴(⋯ 또는 공유)에서 ‘Safari/Chrome으로 열기(기본 브라우저)’를 선택하세요.",
+    ph_country:"국가 이름 입력", ph_person:"인물 이름 입력" },
+  en:{ title:"ERR Re-write", subtitle:"Homage to Nam June Paik's <Evolution · Revolution · Resolution> · Grade 9 interactive kit",
+    sec_country:"Country · Flag", lbl_country_name:"Country name", lbl_country_flag:"Official flag",
+    sec_person:"Figure of Inquiry", lbl_person:"Revolutionary · Philosopher",
+    sec_bg:"Background Color", btn_precise:"🎨 Open precise picker",
+    sec_circuit:"Circuit Tiles", btn_addtile:"+ Add circuit tile",
+    sec_mode:"Work Mode", mode_move:"Assemble / Move", mode_tv:"Draw on TV", mode_bg:"Draw on BG",
+    sec_brush:"Brush Settings", lbl_brush_color:"Brush color", lbl_brush_w:"Line weight", w_thin:"Thin", w_med:"Medium", w_thick:"Thick",
+    sec_textsize:"TV Text Size", hint_textsize:"Adjusts the screen text size of the selected TV. If none is selected, it applies to all screens.",
+    sec_tv:"Add TV Component", tv_round:"Round Monitor<br>(Head)", tv_wood:"Wooden CRT TV", tv_radio:"Radio Combo",
+    tv_console:"Large Console", tv_wing:"Diagonal Wing", tv_dual:"Dual Split Screen",
+    sec_exhibit:"Final Exhibition", btn_save:"📸 Save Artwork", btn_ar:"🕶️ View 360° in AR",
+    hint:"In Assemble/Move mode, drag · rotate · resize TVs. Top handle = free rotation, bottom-right = resize, 🔓 locks the screen upright.",
+    ar_title:"ERR · AR 360° Exhibition", ar_caption:"Drag to orbit 360° · place in real space from a phone", ar_close:"✕ Close", ar_enter:"📱 Place in your space (AR)",
+    ar_sim:"3D Artwork Preview", ar_simdesc:"Your assembled TV robot has been converted into a 3D model. Drag with the cursor to orbit 360°, scroll/pinch to zoom. On a phone (Android Chrome), tap “Place in your space” at the bottom-right to launch AR.",
+    qr_title:"📷 Scan with your phone → AR in real space", qr_desc:"iPhone: open in <b>Safari</b> (AR Quick Look) · Android: <b>Chrome</b> (Scene Viewer). ⚠️ The WebXR Viewer app is no longer supported.",
+    qr_toolong:"※ The design was too large to embed in the QR. The phone will show the default scene.",
+    qr_filewarn:"※ Local files (file://) can't be opened on a phone. Host it on a web server (http/https) on the same Wi‑Fi, then scan.",
+    ar_loading:"Loading 3D model…",
+    ar_loadslow:"Loading is slow. On a phone, open this page in <b>Safari (iPhone)</b> or <b>Chrome (Android)</b> — the WebXR Viewer app will not work. (And the address must be http/https, not file://.)",
+    ar_loaderr:"Couldn't load the model. Check your internet connection and browser (iPhone = Safari, Android = Chrome).",
+    ar_inapp:"⚠️ You're in an in‑app browser. If AR doesn't start, use the top‑right menu (⋯ or Share) → 'Open in Safari/Chrome (default browser)'.",
+    ph_country:"Enter country name", ph_person:"Enter figure name" },
+  zh:{ title:"ERR 重写", subtitle:"向白南准 <Evolution · Revolution · Resolution> 致敬 · 九年级互动套件",
+    sec_country:"国家 · 国旗设置", lbl_country_name:"国家名称", lbl_country_flag:"官方国旗",
+    sec_person:"探究人物设置", lbl_person:"革命家 · 哲学家",
+    sec_bg:"背景颜色", btn_precise:"🎨 打开精细取色器",
+    sec_circuit:"电路图瓷砖", btn_addtile:"+ 添加电路图瓷砖",
+    sec_mode:"工作模式切换", mode_move:"组装 / 移动", mode_tv:"在电视上绘制", mode_bg:"在背景上绘制",
+    sec_brush:"画笔设置", lbl_brush_color:"画笔颜色", lbl_brush_w:"线条粗细", w_thin:"细", w_med:"中", w_thick:"粗",
+    sec_textsize:"电视文字大小", hint_textsize:"调节所选电视屏幕的文字大小。未选择电视时，应用于所有屏幕。",
+    sec_tv:"添加电视组件", tv_round:"圆形显示器<br>(头部)", tv_wood:"木质CRT电视", tv_radio:"收音机组合",
+    tv_console:"大型机柜", tv_wing:"斜翼面板", tv_dual:"分屏双屏",
+    sec_exhibit:"最终展览模式", btn_save:"📸 保存作品", btn_ar:"🕶️ 在AR中360度观看",
+    hint:"在组装/移动模式下拖动·旋转·缩放电视。顶部手柄自由旋转，右下角缩放，🔓 锁定屏幕正立。",
+    ar_title:"ERR · AR 360° 展览", ar_caption:"用光标360°旋转 · 在手机上放置到真实空间", ar_close:"✕ 关闭", ar_enter:"📱 放置到你的空间 (AR)",
+    ar_sim:"3D 作品预览", ar_simdesc:"您组装的电视机器人已转换为3D模型。用光标拖动可360度旋转，滚动/双指缩放。在手机（安卓 Chrome）上点击右下角“放置到你的空间”即可启动AR。",
+    qr_title:"📷 用手机扫描 → 真实空间 AR", qr_desc:"iPhone：用 <b>Safari</b>(AR Quick Look) · 安卓：用 <b>Chrome</b>(Scene Viewer) 打开。⚠️ WebXR Viewer 应用已不再受支持。",
+    qr_toolong:"※ 设计过大，无法嵌入二维码。手机将显示默认场景。",
+    qr_filewarn:"※ 本地文件(file://)无法在手机上打开。请上传到同一 Wi‑Fi 的网页服务器(http/https)后再扫描。",
+    ar_loading:"正在加载3D模型…",
+    ar_loadslow:"加载缓慢。手机请用 <b>Safari(iPhone)</b> 或 <b>Chrome(安卓)</b> 打开本页面；WebXR Viewer 应用无法运行。(并且地址须为 http/https，而非 file://。)",
+    ar_loaderr:"无法加载模型。请检查网络连接与浏览器(iPhone=Safari，安卓=Chrome)。",
+    ar_inapp:"⚠️ 当前为应用内置浏览器。若AR无法启动，请在右上角菜单(⋯ 或 分享)选择“用 Safari/Chrome 打开(默认浏览器)”。",
+    ph_country:"输入国家名称", ph_person:"输入人物名称" }
+};
+let LANG = "ko";
+function applyLang(l){
+  LANG = l;
+  const d = I18N[l];
+  $$("[data-i]").forEach(el=>{ if(d[el.dataset.i]!==undefined) el.innerHTML = d[el.dataset.i]; });
+  $("#countryName").placeholder = d.ph_country;
+  $("#personName").placeholder = d.ph_person;
+  $$(".flagbtn").forEach(b=>b.classList.toggle("act", b.dataset.lang===l));
+  document.documentElement.lang = l;
+  // re-translate flag dropdown (optgroup labels + country names)
+  const sel=$("#countryFlag");
+  if(sel && sel.children.length){
+    const idx = l==="ko"?1:l==="en"?2:3, gi = l==="ko"?0:l==="en"?1:2;
+    const cur = sel.value;
+    [...sel.children].forEach(og=>{
+      const gkey = og.dataset.gkey;
+      if(gkey) og.label = GROUP_LBL[gkey][gi];
+      [...og.children].forEach(o=>{
+        for(const g of Object.values(FLAGS)){ const f=g.find(x=>x[0]===o.value); if(f){ o.textContent=f[0]+" "+f[idx]; break; } }
+      });
+    });
+    sel.value = cur;
+  }
+}
+$$(".flagbtn").forEach(b=> b.onclick = ()=> applyLang(b.dataset.lang));
+
+/* ---------- Country flags (20, grouped) ---------- */
+const FLAGS = {
+  asia:[["🇰🇷","대한민국","Korea","韩国"],["🇨🇳","중국","China","中国"],["🇯🇵","일본","Japan","日本"],
+    ["🇮🇳","인도","India","印度"],["🇸🇬","싱가포르","Singapore","新加坡"],["🇻🇳","베트남","Vietnam","越南"],["🇹🇭","태국","Thailand","泰国"]],
+  europe:[["🇫🇷","프랑스","France","法国"],["🇪🇸","스페인","Spain","西班牙"],["🇩🇪","독일","Germany","德国"],
+    ["🇬🇧","영국","UK","英国"],["🇮🇹","이탈리아","Italy","意大利"]],
+  amer:[["🇺🇸","미국","USA","美国"],["🇨🇦","캐나다","Canada","加拿大"],["🇧🇷","브라질","Brazil","巴西"],
+    ["🇲🇽","멕시코","Mexico","墨西哥"],["🇦🇺","호주","Australia","澳大利亚"],["🇳🇿","뉴질랜드","New Zealand","新西兰"]],
+  africa:[["🇪🇬","이집트","Egypt","埃及"],["🇿🇦","남아공","South Africa","南非"]]
+};
+const GROUP_LBL = { asia:["아시아","Asia","亚洲"], europe:["유럽","Europe","欧洲"],
+  amer:["아메리카·오세아니아","Americas·Oceania","美洲·大洋洲"], africa:["아프리카·중동","Africa·M.East","非洲·中东"] };
+(function buildFlags(){
+  const sel = $("#countryFlag");
+  const li = LANG==="ko"?1:LANG==="en"?2:3;
+  Object.keys(FLAGS).forEach(g=>{
+    const og = document.createElement("optgroup");
+    og.dataset.gkey = g;
+    og.label = GROUP_LBL[g][0];
+    FLAGS[g].forEach(f=>{
+      const o = document.createElement("option");
+      o.value = f[0]; o.textContent = f[0]+" "+f[1];
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+  sel.value = "🇰🇷";
+})();
+
+/* ---------- Background ---------- */
+const ws = $("#workspace"), bgcv = $("#bgCanvas"), bgctx = bgcv.getContext("2d");
+let bgColor = "#2d6c66";
+function resizeBg(){
+  const r = ws.getBoundingClientRect();
+  // preserve existing drawing
+  const tmp = document.createElement("canvas"); tmp.width=bgcv.width; tmp.height=bgcv.height;
+  tmp.getContext("2d").drawImage(bgcv,0,0);
+  bgcv.width = r.width; bgcv.height = r.height;
+  bgctx.fillStyle = bgColor; bgctx.fillRect(0,0,bgcv.width,bgcv.height);
+  bgctx.drawImage(tmp,0,0);
+}
+function paintBg(){ // repaint base color but keep strokes — simplest: refill color under strokes is impossible, so we store strokes? keep simple: clear+fill
+  bgctx.fillStyle = bgColor; bgctx.fillRect(0,0,bgcv.width,bgcv.height);
+}
+const PRESETS = ["#2d6c66","#1b2a4a","#7a1f2b","#3a3f12","#5a2d6b","#0e0e10","#c9b27a","#d9d9d9"];
+(function buildSwatch(){
+  const wrap = $("#bgSwatches");
+  PRESETS.forEach((c,i)=>{
+    const s=document.createElement("div"); s.className="swatch"+(i===0?" sel":""); s.style.background=c;
+    s.onclick=()=>{ $$(".swatch").forEach(x=>x.classList.remove("sel")); s.classList.add("sel");
+      bgColor=c; ws.style.background=c; paintBg(); };
+    wrap.appendChild(s);
+  });
+})();
+$("#bgPrecise").onclick=()=> $("#bgColorInput").click();
+$("#bgColorInput").oninput=e=>{ bgColor=e.target.value; ws.style.background=bgColor; paintBg();
+  $$(".swatch").forEach(x=>x.classList.remove("sel")); };
+
+/* ---------- Circuit pattern drawing (8 types) ---------- */
+function drawCircuit(type, ctx, w, h, color, opaqueBg){
+  ctx.clearRect(0,0,w,h);
+  if(opaqueBg!==false){ ctx.fillStyle="#2a2a2a"; ctx.fillRect(0,0,w,h); }
+  ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=Math.max(1,w/90);
+  ctx.lineCap="round"; ctx.lineJoin="round";
+  const s = w; // assume square-ish; use w as scale
+  const node=(x,y,r)=>{ctx.beginPath();ctx.arc(x,y,r||s*0.012,0,7);ctx.fill();};
+  switch(type){
+    case 0:{ // grid traces
+      const n=6, step=w/n;
+      for(let i=1;i<n;i++){ ctx.beginPath();ctx.moveTo(i*step,step*0.6);ctx.lineTo(i*step,h-step*0.6);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(step*0.6,i*step);ctx.lineTo(w-step*0.6,i*step);ctx.stroke(); }
+      for(let i=1;i<n;i++)for(let j=1;j<n;j++) node(i*step,j*step);
+      break; }
+    case 1:{ // central microchip
+      const cx=w/2,cy=h/2, cs=w*0.32;
+      ctx.strokeRect(cx-cs/2,cy-cs/2,cs,cs);
+      for(let i=0;i<6;i++){ const t=cs*(i+0.5)/6;
+        ctx.beginPath();ctx.moveTo(cx-cs/2,cy-cs/2+t);ctx.lineTo(0,cy-cs/2+t);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(cx+cs/2,cy-cs/2+t);ctx.lineTo(w,cy-cs/2+t);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(cx-cs/2+t,cy-cs/2);ctx.lineTo(cx-cs/2+t,0);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(cx-cs/2+t,cy+cs/2);ctx.lineTo(cx-cs/2+t,h);ctx.stroke(); }
+      break; }
+    case 2:{ // serpentine
+      const n=7, gap=h/n; ctx.beginPath(); let x=w*0.1;
+      ctx.moveTo(x,gap);
+      for(let i=0;i<n-1;i++){ const y=gap*(i+1), y2=gap*(i+2);
+        ctx.lineTo(i%2? w*0.1:w*0.9, y); ctx.lineTo(i%2? w*0.1:w*0.9, y2); }
+      ctx.stroke(); break; }
+    case 3:{ // radial bus
+      const cx=w/2,cy=h/2; node(cx,cy,s*0.03);
+      for(let i=0;i<8;i++){ const a=i*Math.PI/4, r=w*0.42;
+        const ex=cx+Math.cos(a)*r, ey=cy+Math.sin(a)*r;
+        ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*s*0.04,cy+Math.sin(a)*s*0.04);
+        ctx.lineTo(cx+Math.cos(a)*r*0.6,cy+Math.sin(a)*r*0.6);
+        ctx.lineTo(ex,ey);ctx.stroke(); node(ex,ey); }
+      break; }
+    case 4:{ // maze
+      const n=8, step=w/n;
+      for(let i=0;i<n;i++)for(let j=0;j<n;j++){ ctx.beginPath();
+        const x0=i*step+step*0.2,y0=j*step+step*0.2;
+        if((i+j)%2){ctx.moveTo(x0,y0);ctx.lineTo(x0+step*0.6,y0);}
+        else{ctx.moveTo(x0,y0);ctx.lineTo(x0,y0+step*0.6);}
+        ctx.stroke(); }
+      break; }
+    case 5:{ // dual bus rails
+      for(let k=0;k<3;k++){ const y=h*(0.25+k*0.25);
+        ctx.beginPath();ctx.moveTo(w*0.05,y);ctx.lineTo(w*0.95,y);ctx.stroke();
+        for(let i=1;i<8;i++){ node(w*0.05+ (w*0.9)*i/8, y, s*0.015); } }
+      // vertical connectors
+      for(let i=1;i<5;i++){ const x=w*i/5; ctx.beginPath();ctx.moveTo(x,h*0.25);ctx.lineTo(x,h*0.75);ctx.stroke(); }
+      break; }
+    case 6:{ // capacitor / resistor symbols
+      for(let r=0;r<3;r++){ const y=h*(0.22+r*0.28);
+        ctx.beginPath();ctx.moveTo(w*0.08,y);ctx.lineTo(w*0.35,y);ctx.stroke();
+        // resistor zigzag
+        let zx=w*0.35; ctx.beginPath();ctx.moveTo(zx,y);
+        for(let z=0;z<5;z++){ zx+=w*0.04; ctx.lineTo(zx, y+(z%2?-1:1)*h*0.04); }
+        ctx.lineTo(w*0.62,y); ctx.stroke();
+        // capacitor
+        ctx.beginPath();ctx.moveTo(w*0.62,y);ctx.lineTo(w*0.72,y);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(w*0.72,y-h*0.05);ctx.lineTo(w*0.72,y+h*0.05);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(w*0.76,y-h*0.05);ctx.lineTo(w*0.76,y+h*0.05);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(w*0.76,y);ctx.lineTo(w*0.92,y);ctx.stroke(); }
+      break; }
+    case 7:{ // random scatter nodes + links
+      const pts=[]; const R=12;
+      for(let i=0;i<R;i++) pts.push([0.1*w+Math.random()*0.8*w, 0.1*h+Math.random()*0.8*h]);
+      pts.forEach((p,i)=>{ const q=pts[(i+1)%pts.length];
+        ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
+        node(p[0],p[1]); });
+      break; }
+  }
+}
+/* circuit preview grid */
+let selectedCircuit = 0;
+(function buildCircuitGrid(){
+  const grid=$("#circuitGrid");
+  for(let i=0;i<8;i++){
+    const cv=document.createElement("canvas"); cv.width=80; cv.height=80;
+    if(i===0) cv.classList.add("sel");
+    drawCircuit(i, cv.getContext("2d"), 80, 80, "#ffffff");
+    cv.onclick=()=>{ selectedCircuit=i; $$("#circuitGrid canvas").forEach(c=>c.classList.remove("sel")); cv.classList.add("sel"); };
+    grid.appendChild(cv);
+  }
+})();
+
+/* ---------- Mode / brush state ---------- */
+let MODE = "move"; // move | tv | bg
+let brushColor = "#d83a3a", brushW = 5;
+let tvFontSize = 15;   // TV screen text size (px)
+const stage = $("#stage");
+function setMode(m){
+  MODE=m;
+  $$("#modeTabs .btn").forEach(b=>b.classList.toggle("act", b.dataset.mode===m));
+  stage.classList.toggle("draw-bg", m==="bg");
+  document.querySelectorAll(".tv-screen textarea").forEach(t=> t.style.pointerEvents = (m==="move")?"auto":"none");
+  document.querySelectorAll(".tv-screen .localcv").forEach(c=> c.style.pointerEvents = (m==="tv")?"auto":"none");
+  if(m!=="move" && typeof deselectAll==="function") deselectAll();
+}
+$$("#modeTabs .btn").forEach(b=> b.onclick=()=>setMode(b.dataset.mode));
+$("#brushColor").oninput=e=>brushColor=e.target.value;
+$$("#brushW .btn").forEach(b=> b.onclick=()=>{ brushW=+b.dataset.w; $$("#brushW .btn").forEach(x=>x.classList.remove("act")); b.classList.add("act"); });
+
+/* ---------- TV text size ---------- */
+function selectedTV(){ return TVS.find(t=> t.parent.classList.contains("selected")); }
+function applyFontSize(px){
+  px = Math.max(8, Math.min(60, Math.round(px)));
+  const sel = selectedTV();
+  const targets = sel ? [sel] : TVS;
+  targets.forEach(t=> t.fontSize = px);
+  targets.forEach(t=> t.screens.forEach(o=> o.ta.style.fontSize = px+"px"));
+  if(!sel) tvFontSize = px;            // becomes default for new TVs
+  $("#tvFs").value = px;
+}
+$("#tvFs").oninput = e=> applyFontSize(+e.target.value);
+$$("#tvFsWrap .btn").forEach(b=> b.onclick=()=>{
+  const sel = selectedTV();
+  const base = sel ? (sel.fontSize||tvFontSize) : tvFontSize;
+  applyFontSize(base + (+b.dataset.fs));
+});
+
+/* ---------- Background drawing ---------- */
+(function bgDrawing(){
+  let drawing=false, last=null;
+  function pos(e){ const r=bgcv.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; }
+  function start(e){ if(MODE!=="bg")return; drawing=true; last=pos(e); }
+  function move(e){ if(!drawing||MODE!=="bg")return; const p=pos(e);
+    bgctx.strokeStyle=brushColor; bgctx.lineWidth=brushW; bgctx.lineCap="round"; bgctx.lineJoin="round";
+    bgctx.beginPath();bgctx.moveTo(last.x,last.y);bgctx.lineTo(p.x,p.y);bgctx.stroke(); last=p; }
+  function end(){ drawing=false; }
+  // listen on workspace so it works even though stage has pointer-events none in bg mode
+  ws.addEventListener("pointerdown",start);
+  window.addEventListener("pointermove",move);
+  window.addEventListener("pointerup",end);
+})();
+
+/* =========================================================
+   CIRCUIT TILE (draggable + resizable)
+   ========================================================= */
+let zTop = 100;
+function makeTile(x,y,w,h,type){
+  const el=document.createElement("div"); el.className="tile";
+  el.style.left=x+"px"; el.style.top=y+"px"; el.style.width=w+"px"; el.style.height=h+"px";
+  const cv=document.createElement("canvas"); el.appendChild(cv);
+  const res=document.createElement("div"); res.className="res"; el.appendChild(res);
+  stage.appendChild(el);
+  function redraw(){
+    const r=el.getBoundingClientRect(); cv.width=Math.round(r.width); cv.height=Math.round(r.height);
+    // lines-only on workspace: transparent background, white circuit lines over the stage bg
+    drawCircuit(type, cv.getContext("2d"), cv.width, cv.height, "rgba(255,255,255,0.9)", false);
+  }
+  redraw();
+  // drag
+  el.addEventListener("pointerdown",e=>{
+    if(MODE!=="move"||e.target===res)return;
+    el.style.zIndex=++zTop; const sx=e.clientX,sy=e.clientY,ox=el.offsetLeft,oy=el.offsetTop;
+    const mv=ev=>{ el.style.left=ox+ev.clientX-sx+"px"; el.style.top=oy+ev.clientY-sy+"px"; };
+    const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up);};
+    document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up); e.preventDefault();
+  });
+  // resize
+  res.addEventListener("pointerdown",e=>{
+    e.stopPropagation(); const sx=e.clientX,sy=e.clientY,ow=el.offsetWidth,oh=el.offsetHeight;
+    const mv=ev=>{ el.style.width=Math.max(50,ow+ev.clientX-sx)+"px"; el.style.height=Math.max(50,oh+ev.clientY-sy)+"px"; redraw(); };
+    const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up);};
+    document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up); e.preventDefault();
+  });
+  el._type=type; el._redraw=redraw;
+  return el;
+}
+$("#addTile").onclick=()=> makeTile(120+Math.random()*200,120+Math.random()*200,130,130,selectedCircuit);
+
+/* =========================================================
+   TV COMPONENT
+   ========================================================= */
+const TVS = [];
+function selectTV(st){ TVS.forEach(t=> t.parent.classList.toggle("selected", t===st));
+  const fs=$("#tvFs"); if(fs && st) fs.value = st.fontSize||tvFontSize; }
+function deselectAll(){ TVS.forEach(t=> t.parent.classList.remove("selected")); }
+// click on empty workspace deselects
+ws.addEventListener("pointerdown",e=>{ if(e.target===ws||e.target===stage||e.target===bgcv) deselectAll(); });
+const WOOD = "linear-gradient(160deg,#8a572b 0%, #6e4420 45%, #543314 100%)";
+const SHADOW = "0 10px 24px #0008, inset 0 0 30px #00000055";
+function tvSkinHTML(skin){
+  // returns {body:css, grain:bool, screens:[{l,t,w,h,round}], extra:html}
+  const conf = {
+    round:{ // robot HEAD — rounded-top wood cabinet, single round screen
+      body:`background:${WOOD};border:3px solid #3a2410;border-radius:30% 30% 16% 16%/26% 26% 14% 14%;box-shadow:${SHADOW};`,
+      grain:true,
+      screens:[{l:17,t:14,w:66,h:66,round:true}],
+      extra:`<div class="knob" style="left:30%;bottom:6%;width:9%;height:9%;"></div>
+             <div class="knob" style="left:61%;bottom:6%;width:9%;height:9%;"></div>` },
+    wood:{ // wooden CRT TV — round screen + speaker grille + dials + antenna
+      body:`background:${WOOD};border:4px solid #3a2410;border-radius:10%/12%;box-shadow:${SHADOW};`,
+      grain:true,
+      screens:[{l:7,t:13,w:60,h:70,round:true}],
+      extra:`<div class="grille" style="right:6%;top:14%;width:24%;height:50%;"></div>
+             <div class="knob" style="right:11%;bottom:14%;width:13%;height:18%;border-radius:50%;"></div>
+             <div style="position:absolute;left:46%;top:-22%;width:2px;height:24%;background:#9a9a9a;transform:rotate(-16deg);transform-origin:bottom;"></div>
+             <div style="position:absolute;left:54%;top:-26%;width:2px;height:28%;background:#9a9a9a;transform:rotate(12deg);transform-origin:bottom;"></div>` },
+    radio:{ // RADIO-COMBO — round screen left, big grille, dials right (shoulder unit)
+      body:`background:${WOOD};border:4px solid #3a2410;border-radius:9%/16%;box-shadow:${SHADOW};`,
+      grain:true,
+      screens:[{l:5,t:16,w:46,h:64,round:true}],
+      extra:`<div class="grille" style="right:8%;top:14%;width:34%;height:46%;"></div>
+             <div class="knob" style="right:14%;bottom:12%;width:11%;height:16%;"></div>
+             <div class="knob" style="right:30%;bottom:12%;width:11%;height:16%;"></div>` },
+    console:{ // LARGE CONSOLE / LEG — round screen top, lattice band, vertical slats
+      body:`background:${WOOD};border:5px solid #2f1d0c;border-radius:5%;box-shadow:${SHADOW};`,
+      grain:true,
+      screens:[{l:17,t:5,w:66,h:44,round:true}],
+      extra:`<div class="lattice" style="left:8%;top:53%;width:84%;height:13%;"></div>
+             <div class="grille" style="left:14%;top:70%;width:72%;height:26%;background-image:repeating-linear-gradient(90deg,#caa46a 0 3px,#2a1c0e 3px 9px);"></div>` },
+    wing:{ // DIAGONAL WING panel — angled wood with round screen
+      body:`background:${WOOD};clip-path:polygon(0 14%,100% 0,100% 86%,0 100%);box-shadow:${SHADOW};`,
+      grain:false,
+      screens:[{l:20,t:24,w:54,h:52,round:true}],
+      extra:`<div class="knob" style="right:6%;top:42%;width:8%;height:14%;"></div>` },
+    dual:{ // DUAL SPLIT — TORSO with two round brass screens side by side
+      body:`background:${WOOD};border:5px solid #2f1d0c;border-radius:5%;box-shadow:${SHADOW};`,
+      grain:true,
+      screens:[{l:5,t:10,w:42,h:62,round:true},{l:53,t:10,w:42,h:62,round:true}],
+      extra:`<div class="lattice" style="left:6%;bottom:5%;width:88%;height:18%;"></div>` }
+  };
+  return conf[skin]||conf.wood;
+}
+
+const DEFSIZE = { round:[200,210], wood:[236,182], radio:[248,150], console:[182,300], wing:[214,180], dual:[300,206] };
+function spawnTV(skin, x, y, w, h, text){
+  const conf = tvSkinHTML(skin);
+  const ds = DEFSIZE[skin]||[220,180];
+  w = w||ds[0]; h = h||ds[1];
+  const parent=document.createElement("div"); parent.className="tv-parent"; parent.dataset.skin=skin;
+  parent.style.left=x+"px"; parent.style.top=y+"px"; parent.style.width=w+"px"; parent.style.height=h+"px";
+  parent.style.zIndex=++zTop;
+  stage.appendChild(parent);
+
+  const body=document.createElement("div"); body.className="tv-body"+(conf.grain?" wood-grain":"");
+  body.setAttribute("style",conf.body);
+  parent.appendChild(body);
+  if(conf.extra) body.insertAdjacentHTML("beforeend", conf.extra);
+
+  // screen builder (round brass-bezel CRT)
+  function buildScreen(s, txt){
+    const sc=document.createElement("div"); sc.className="tv-screen"+(s.round?" round":"");
+    sc.style.left=s.l+"%"; sc.style.top=s.t+"%"; sc.style.width=s.w+"%"; sc.style.height=s.h+"%";
+    if(!s.round) sc.style.borderRadius="8%";
+    const glow=document.createElement("div"); glow.className="glow";
+    const ta=document.createElement("textarea"); ta.value=txt; ta.spellcheck=false; ta.style.fontSize=tvFontSize+"px";
+    const lc=document.createElement("canvas"); lc.className="localcv";
+    const bz=document.createElement("div"); bz.className="bezel";
+    sc.appendChild(glow); sc.appendChild(lc); sc.appendChild(ta); sc.appendChild(bz);
+    body.appendChild(sc);
+    let drawing=false,last=null;
+    function lpos(e){ const r=lc.getBoundingClientRect();
+      return {x:(e.clientX-r.left)/r.width*lc.width, y:(e.clientY-r.top)/r.height*lc.height}; }
+    function ensure(){ const ww=Math.max(1,Math.round(sc.offsetWidth)), hh=Math.max(1,Math.round(sc.offsetHeight));
+      if(lc.width!==ww||lc.height!==hh){ const tmp=document.createElement("canvas"); tmp.width=lc.width; tmp.height=lc.height;
+        tmp.getContext("2d").drawImage(lc,0,0); lc.width=ww; lc.height=hh; lc.getContext("2d").drawImage(tmp,0,0,ww,hh); } }
+    lc.addEventListener("pointerdown",e=>{ if(MODE!=="tv")return; ensure(); drawing=true; last=lpos(e); e.stopPropagation(); });
+    lc.addEventListener("pointermove",e=>{ if(!drawing||MODE!=="tv")return; const p=lpos(e); const c=lc.getContext("2d");
+      c.strokeStyle=brushColor;c.lineWidth=brushW;c.lineCap="round";c.lineJoin="round";
+      c.beginPath();c.moveTo(last.x,last.y);c.lineTo(p.x,p.y);c.stroke(); last=p; e.stopPropagation(); });
+    window.addEventListener("pointerup",()=>drawing=false);
+    return {sc,ta,lc,ensure};
+  }
+  const screens = conf.screens.map((s,i)=> buildScreen(s, i===0 ? (text||"") : ""));
+
+  // controls + bridge + handles (children of parent => stay upright)
+  const bridge=document.createElement("div"); bridge.className="bridge"; parent.appendChild(bridge);
+  const ctrl=document.createElement("div"); ctrl.className="ctrl";
+  ctrl.innerHTML=`<button data-a="rot">🔄 +90°</button><button data-a="fx">↔️</button><button data-a="fy">↕️</button>
+    <button data-a="lock">🔓</button><button data-a="del">❌</button>`;
+  parent.appendChild(ctrl);
+  const rotH=document.createElement("div"); rotH.className="rot-handle"; parent.appendChild(rotH);
+  const resH=document.createElement("div"); resH.className="res-handle"; parent.appendChild(resH);
+
+  const st={angle:0, sx:1, sy:1, locked:false, fontSize:tvFontSize, parent, body, screens, resH};
+  TVS.push(st);
+
+  function applyTransform(){
+    body.style.transform=`rotate(${st.angle}deg) scale(${st.sx},${st.sy})`;
+    // anti-inversion: counter transform on screens => upright
+    st.screens.forEach(o=>{
+      o.sc.style.transform = st.locked ? `scale(${st.sx},${st.sy}) rotate(${-st.angle}deg)` : "";
+    });
+    positionResHandle();
+  }
+  function positionResHandle(){
+    // compute visual bottom-right corner of body in parent-local coords
+    const w=parent.offsetWidth, h=parent.offsetHeight, cx=w/2, cy=h/2;
+    const a=st.angle*Math.PI/180, cos=Math.cos(a), sin=Math.sin(a);
+    const corners=[[-cx,-cy],[cx,-cy],[cx,cy],[-cx,cy]];
+    let best=null,bestScore=-1e9;
+    corners.forEach(([lx,ly])=>{
+      const vx=cos*st.sx*lx - sin*st.sy*ly;
+      const vy=sin*st.sx*lx + cos*st.sy*ly;
+      const score=vx+vy; // most bottom-right
+      if(score>bestScore){bestScore=score; best=[cx+vx, cy+vy];}
+    });
+    resH.style.left=best[0]+"px"; resH.style.top=best[1]+"px";
+  }
+
+  // select on click (move mode) + drag body
+  body.addEventListener("pointerdown",e=>{
+    if(MODE!=="move") return;
+    selectTV(st);
+    parent.style.zIndex=++zTop;
+    const sx=e.clientX,sy=e.clientY,ox=parent.offsetLeft,oy=parent.offsetTop;
+    let moved=false;
+    const mv=ev=>{ moved=true; parent.style.left=ox+ev.clientX-sx+"px"; parent.style.top=oy+ev.clientY-sy+"px"; };
+    const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up);};
+    document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up);
+  });
+
+  // free rotation via atan2
+  rotH.addEventListener("pointerdown",e=>{
+    e.stopPropagation();
+    const r=parent.getBoundingClientRect(); const cx=r.left+r.width/2, cy=r.top+r.height/2;
+    const start=Math.atan2(e.clientY-cy, e.clientX-cx); const a0=st.angle;
+    const mv=ev=>{ const cur=Math.atan2(ev.clientY-cy, ev.clientX-cx);
+      st.angle = a0 + (cur-start)*180/Math.PI; applyTransform(); };
+    const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up);};
+    document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up);
+  });
+
+  // resize handle (snaps to visual BR corner)
+  resH.addEventListener("pointerdown",e=>{
+    e.stopPropagation(); const sx=e.clientX,sy=e.clientY,ow=parent.offsetWidth,oh=parent.offsetHeight;
+    const mv=ev=>{ const dx=ev.clientX-sx, dy=ev.clientY-sy;
+      parent.style.width=Math.max(90,ow+dx)+"px"; parent.style.height=Math.max(80,oh+dy)+"px";
+      st.screens.forEach(o=>o.ensure()); applyTransform(); };
+    const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up);};
+    document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up);
+  });
+
+  // control buttons
+  ctrl.addEventListener("click",e=>{
+    const a=e.target.dataset.a; if(!a)return;
+    if(a==="rot"){ st.angle+=90; }
+    else if(a==="fx"){ st.sx*=-1; }
+    else if(a==="fy"){ st.sy*=-1; }
+    else if(a==="lock"){ st.locked=!st.locked; e.target.textContent=st.locked?"🔒":"🔓"; e.target.classList.toggle("lockon",st.locked); }
+    else if(a==="del"){ parent.remove(); const i=TVS.indexOf(st); if(i>=0)TVS.splice(i,1); return; }
+    applyTransform();
+  });
+
+  st.applyTransform = applyTransform;
+  applyTransform();
+  setMode(MODE); // sync pointer-events
+  return st;
+}
+$$("#tvSpawn .btn").forEach(b=> b.onclick=()=>{
+  if(MODE!=="move") setMode("move");
+  const flag=($("#countryFlag").value||"🇰🇷")+" "+($("#countryName").value||""), person=$("#personName").value;
+  const st=spawnTV(b.dataset.skin, 360+Math.random()*120, 90+Math.random()*120, 0,0, (flag.trim())+"\n"+person);
+  selectTV(st);
+});
+
+/* =========================================================
+   SAVE (snapshot via canvas composite)
+   ========================================================= */
+$("#saveBtn").onclick=()=>{
+  // composite: bg canvas + simple note. Full DOM rasterization not available offline; export bg + overlay text.
+  const out=document.createElement("canvas"); out.width=bgcv.width; out.height=bgcv.height;
+  const c=out.getContext("2d"); c.drawImage(bgcv,0,0);
+  // draw tiles + tv boxes approximations
+  c.save();
+  TVS.forEach(st=>{ const r=st.parent.getBoundingClientRect(), wr=ws.getBoundingClientRect();
+    c.strokeStyle="#fff"; c.lineWidth=2; c.strokeRect(r.left-wr.left, r.top-wr.top, r.width, r.height); });
+  c.restore();
+  c.fillStyle="#ffffffcc"; c.font="bold 22px sans-serif"; c.fillText("ERR Re-write — "+new Date().toLocaleString(), 20, 34);
+  const a=document.createElement("a"); a.download="ERR-rewrite.png"; a.href=out.toDataURL("image/png"); a.click();
+};
+
+/* =========================================================
+   AR — runtime 3D model generation (GLB) for orbit + phone AR
+   ========================================================= */
+// 1) Render a TV into a 6-face atlas (3×2 cells of 512px):
+//    front=screen-in-case, right/left=Paik-style hand-painted doodles, back/top/bottom=wood
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function woodCell(c,x,y){
+  const g=c.createLinearGradient(x,y,x+40,y+512);
+  g.addColorStop(0,"#7a4d26"); g.addColorStop(.5,"#5e3a1c"); g.addColorStop(1,"#492c14");
+  c.fillStyle=g; c.fillRect(x,y,512,512);
+  c.save(); c.beginPath(); c.rect(x,y,512,512); c.clip();
+  for(let i=0;i<512;i+=7){ c.fillStyle="rgba(20,10,4,0.30)"; c.fillRect(x,y+i,512,2);
+    c.fillStyle="rgba(150,105,55,0.18)"; c.fillRect(x,y+i+3,512,1); }
+  c.strokeStyle="rgba(0,0,0,0.18)"; c.lineWidth=1;
+  for(let k=0;k<5;k++){ c.beginPath(); const yy=y+60+k*100; c.moveTo(x,yy); c.bezierCurveTo(x+170,yy+18,x+340,yy-18,x+512,yy+8); c.stroke(); }
+  c.restore();
+}
+function frontCell(c,x,y,st){
+  woodCell(c,x,y);
+  const cx=x+256, cy=y+256, R=178;
+  // recessed dark inset behind brass
+  c.fillStyle="#1c120a"; c.beginPath(); c.arc(cx,cy,R+30,0,7); c.fill();
+  // brass bezel rings
+  c.lineWidth=26; c.strokeStyle="#c9962f"; c.beginPath(); c.arc(cx,cy,R+14,0,7); c.stroke();
+  c.lineWidth=10; c.strokeStyle="#8a6712"; c.beginPath(); c.arc(cx,cy,R+30,0,7); c.stroke();
+  // screen
+  c.save(); c.beginPath(); c.arc(cx,cy,R,0,7); c.clip();
+  c.fillStyle="#efe7d2"; c.fillRect(cx-R,cy-R,2*R,2*R);
+  const gg=c.createRadialGradient(cx-50,cy-60,10,cx,cy,R*1.2);
+  gg.addColorStop(0,"#bfe6ff"); gg.addColorStop(.5,"#ffd2ec"); gg.addColorStop(1,"#dfe7d2");
+  c.globalAlpha=.55; c.fillStyle=gg; c.fillRect(cx-R,cy-R,2*R,2*R); c.globalAlpha=1;
+  st.screens.forEach(o=>{ if(o.lc && o.lc.width && o.lc.height){ try{ c.drawImage(o.lc,cx-R+14,cy-R+14,2*R-28,2*R-28); }catch(e){} } });
+  const txt=st.screens.map(o=>o.ta.value).filter(s=>s.trim()).join("\n").split("\n");
+  const fs=Math.round((st.fontSize||15)*2.2);
+  c.fillStyle="#1d1407"; c.font="bold "+fs+"px sans-serif"; c.textAlign="center"; c.textBaseline="middle";
+  const lh=fs*1.25; let ty=cy-(txt.length-1)*lh/2;
+  txt.forEach(l=>{ c.fillText(l,cx,ty,2*R-40); ty+=lh; });
+  c.restore();
+}
+function doodleCell(c,x,y,rnd){
+  woodCell(c,x,y);
+  const palettes=[["#8fa39a","#c7d2cc"],["#7d8a72","#aeb89c"],["#9a8fb0","#cdc3df"],["#b0a3bd","#ded3ea"],["#8a8f99","#c2c7cf"]];
+  const cols=4, rows=2;
+  for(let gy=0; gy<rows; gy++) for(let gx=0; gx<cols; gx++){
+    if(rnd()<0.18) continue;
+    const cxp=x+60+gx*((512-120)/(cols-1)), cyp=y+90+gy*((512-180)/(rows-1));
+    const s=58+rnd()*34; const pal=palettes[(rnd()*palettes.length)|0];
+    c.save(); c.translate(cxp,cyp); c.rotate((rnd()-0.5)*0.3);
+    // brushy body
+    c.lineCap="round";
+    for(let b=0;b<14;b++){ c.strokeStyle=(b%2?pal[1]:pal[0]); c.globalAlpha=.5+rnd()*0.4; c.lineWidth=7+rnd()*7;
+      const yy=-s*0.5+ (b/13)*s; c.beginPath(); c.moveTo(-s*0.55+(rnd()-0.5)*8,yy); c.lineTo(s*0.55+(rnd()-0.5)*8,yy+(rnd()-0.5)*6); c.stroke(); }
+    c.globalAlpha=1;
+    // eyes
+    const ey=-s*0.12, ex=s*0.22;
+    c.fillStyle = rnd()<0.5?"#f3f0e6":"#e8d24a";
+    c.beginPath(); c.ellipse(-ex,ey,9,12,0,0,7); c.fill();
+    c.beginPath(); c.ellipse(ex,ey,9,12,0,0,7); c.fill();
+    c.fillStyle="#1a1208"; c.beginPath(); c.arc(-ex,ey,3.2,0,7); c.fill(); c.beginPath(); c.arc(ex,ey,3.2,0,7); c.fill();
+    // nose/mouth
+    c.fillStyle="#caa23a"; c.beginPath(); c.ellipse(0,s*0.06,5,9,0,0,7); c.fill();
+    c.strokeStyle="#1a1208"; c.lineWidth=3; c.beginPath(); c.arc(0,s*0.18,s*0.16,0.15*Math.PI,0.85*Math.PI); c.stroke();
+    // antenna
+    const an=1+((rnd()*3)|0); c.strokeStyle=["#2a3a8a","#7a2a2a","#2a6a3a","#444"][(rnd()*4)|0]; c.lineWidth=4;
+    for(let a=0;a<an;a++){ c.beginPath(); c.moveTo((-0.2+a*0.2)*s,-s*0.5); c.lineTo((-0.1+a*0.25)*s,-s*0.5-22-rnd()*16); c.stroke(); }
+    c.restore();
+  }
+}
+function tvTextureCanvas(st){
+  const cv=document.createElement("canvas"); cv.width=1536; cv.height=1024;
+  const c=cv.getContext("2d");
+  const seed=( (TVS.indexOf(st)+1)*2654435761 ) ^ ((st.screens[0]&&st.screens[0].ta.value.length)||7);
+  frontCell(c,0,0,st);                 // front
+  doodleCell(c,512,0, mulberry32(seed));   // right side
+  doodleCell(c,1024,0, mulberry32(seed^0x9e3779b1)); // left side
+  woodCell(c,0,512); woodCell(c,512,512); woodCell(c,1024,512); // back/top/bottom
+  return cv;
+}
+function dataURLtoU8(durl){ const b=atob(durl.split(",")[1]); const u=new Uint8Array(b.length);
+  for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+
+// 2) Build a binary GLB (glTF 2.0) from textured cuboids (atlas: 3 cols × 2 rows)
+function buildGLB(units){
+  const P=[], N=[], U=[], I=[];
+  // [normal, 4 corners (BL,BR,TR,TL from outside), atlasCell [col,row]]
+  const F=[
+    [[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]],[0,0]],   // +Z front  -> screen/case
+    [[0,0,-1],[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]],[0,1]], // -Z back -> wood
+    [[1,0,0],[[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]],[1,0]],    // +X right -> doodles
+    [[-1,0,0],[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]],[2,0]], // -X left -> doodles
+    [[0,1,0],[[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5]],[1,1]],    // +Y top -> wood
+    [[0,-1,0],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]],[2,1]] // -Y bottom -> wood
+  ];
+  const CW=1/3, CH=1/2, IN=0.004; // inset to avoid bleeding between atlas cells
+  F.forEach((face,fi)=>{ const [nrm,cs,cell]=face;
+    cs.forEach(p=>{ P.push(p[0],p[1],p[2]); N.push(nrm[0],nrm[1],nrm[2]); });
+    const uL=cell[0]*CW+IN, uR=(cell[0]+1)*CW-IN, vT=cell[1]*CH+IN, vB=(cell[1]+1)*CH-IN;
+    U.push(uL,vB, uR,vB, uR,vT, uL,vT); // BL,BR,TR,TL
+    const b=fi*4; I.push(b,b+1,b+2, b,b+2,b+3);
+  });
+  const pos=new Float32Array(P), nrm=new Float32Array(N), uv=new Float32Array(U), idx=new Uint16Array(I);
+
+  const blobParts=[]; let off=0; const bufferViews=[];
+  function pad4(){ const p=(4-(off%4))%4; if(p){ blobParts.push(new Uint8Array(p)); off+=p; } }
+  function addBV(view, target){ pad4(); const bytes=new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+    const i=bufferViews.length; const bv={buffer:0,byteOffset:off,byteLength:bytes.byteLength}; if(target)bv.target=target;
+    bufferViews.push(bv); blobParts.push(bytes); off+=bytes.byteLength; return i; }
+  const bvPos=addBV(pos,34962), bvNrm=addBV(nrm,34962), bvUv=addBV(uv,34962), bvIdx=addBV(idx,34963);
+  const accessors=[
+    {bufferView:bvPos,componentType:5126,count:24,type:"VEC3",min:[-.5,-.5,-.5],max:[.5,.5,.5]},
+    {bufferView:bvNrm,componentType:5126,count:24,type:"VEC3"},
+    {bufferView:bvUv ,componentType:5126,count:24,type:"VEC2"},
+    {bufferView:bvIdx,componentType:5123,count:36,type:"SCALAR"}
+  ];
+  const images=[], textures=[], materials=[], meshes=[], nodes=[];
+  units.forEach((u,i)=>{
+    const imgBV=addBV(u.png);
+    images.push({bufferView:imgBV,mimeType:"image/png"});
+    textures.push({sampler:0,source:i});
+    materials.push({pbrMetallicRoughness:{baseColorTexture:{index:i},metallicFactor:0,roughnessFactor:0.82},doubleSided:true});
+    meshes.push({primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:i}]});
+    nodes.push({mesh:i,translation:[u.tx,u.ty,u.tz],rotation:u.q,scale:[u.sx,u.sy,u.sz]});
+  });
+  pad4();
+  const json={ asset:{version:"2.0",generator:"ERR-Re-write"}, scene:0, scenes:[{nodes:nodes.map((n,i)=>i)}],
+    nodes, meshes, materials, textures, images, samplers:[{}], accessors, bufferViews, buffers:[{byteLength:off}] };
+
+  // assemble BIN
+  const bin=new Uint8Array(off); { let o=0; blobParts.forEach(p=>{ bin.set(p,o); o+=p.byteLength; }); }
+  // JSON chunk (pad with spaces)
+  let jsonU8=new TextEncoder().encode(JSON.stringify(json));
+  const jpad=(4-(jsonU8.byteLength%4))%4; if(jpad){ const t=new Uint8Array(jsonU8.byteLength+jpad); t.set(jsonU8); t.fill(0x20,jsonU8.byteLength); jsonU8=t; }
+  const total=12 + 8+jsonU8.byteLength + 8+bin.byteLength;
+  const out=new Uint8Array(total); const dv=new DataView(out.buffer);
+  dv.setUint32(0,0x46546C67,true); dv.setUint32(4,2,true); dv.setUint32(8,total,true);
+  dv.setUint32(12,jsonU8.byteLength,true); dv.setUint32(16,0x4E4F534A,true); out.set(jsonU8,20);
+  const binStart=20+jsonU8.byteLength;
+  dv.setUint32(binStart,bin.byteLength,true); dv.setUint32(binStart+4,0x004E4942,true); out.set(bin,binStart+8);
+  return out;
+}
+
+// 3) Convert current 2D layout -> 3D cuboids and load into <model-viewer>
+let _arURL=null;
+const DEPTH={ round:0.20, wood:0.20, radio:0.15, console:0.26, wing:0.13, dual:0.26 };
+function buildSceneGLB(){
+  if(!TVS.length) return null;
+  const rects=TVS.map(st=>{ const p=st.parent; return {st,l:p.offsetLeft,t:p.offsetTop,w:p.offsetWidth,h:p.offsetHeight}; });
+  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
+  rects.forEach(r=>{ minx=Math.min(minx,r.l); miny=Math.min(miny,r.t); maxx=Math.max(maxx,r.l+r.w); maxy=Math.max(maxy,r.t+r.h); });
+  const cX=(minx+maxx)/2, cY=(miny+maxy)/2, S=1/230;
+  const units=rects.map((r,k)=>{
+    const cx=r.l+r.w/2, cy=r.t+r.h/2, ang=-(r.st.angle||0)*Math.PI/180;
+    const dz=(DEPTH[r.st.parent.dataset.skin]||0.18);
+    return { png:dataURLtoU8(tvTextureCanvas(r.st).toDataURL("image/png")),
+      sx:r.w*S, sy:r.h*S, sz:dz,
+      tx:(cx-cX)*S, ty:-(cy-cY)*S, tz:-dz/2 + k*0.0015, // align front faces near z=0, depth goes back
+      q:[0,0,Math.sin(ang/2),Math.cos(ang/2)] };
+  });
+  return buildGLB(units);
+}
+function buildAndLoadGLB(){
+  try{ const glb=buildSceneGLB();
+    if(glb){ if(_arURL) URL.revokeObjectURL(_arURL);
+      _arURL=URL.createObjectURL(new Blob([glb],{type:"model/gltf-binary"}));
+      $("#mv").setAttribute("src",_arURL); $("#arNote").style.display="none"; return true; }
+  }catch(err){ console.error(err); }
+  $("#arNote").style.display="block"; return false;
+}
+
+/* ----- compact scene state <-> URL (for QR / WebXR handoff) ----- */
+const SKINORDER=['round','wood','radio','console','wing','dual'];
+// separators are control chars (won't appear in labels); base64url carries UTF-8 directly
+const SEP_F=String.fromCharCode(31), SEP_R=String.fromCharCode(30), SEP_T=String.fromCharCode(29), SEP_S=String.fromCharCode(28);
+function b64u(str){ return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64u(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return decodeURIComponent(escape(atob(s))); }
+const b36=n=>Math.round(n).toString(36);
+function serializeState(){
+  const def=(($("#countryFlag").value||"")+" "+($("#countryName").value||"")).trim()+"\n"+($("#personName").value||"");
+  const recs=TVS.map(st=>{ const p=st.parent; const si=Math.max(0,SKINORDER.indexOf(p.dataset.skin));
+    const flags=(st.sx<0?1:0)|(st.sy<0?2:0);
+    const txt=st.screens.map(o=>o.ta.value).join(SEP_S);
+    let rec=[si,b36(p.offsetLeft),b36(p.offsetTop),b36(p.offsetWidth),b36(p.offsetHeight),b36(((st.angle%360)+360)%360),flags,b36(st.fontSize||15)].join(",");
+    if(txt!==def) rec+=SEP_T+txt;
+    return rec; }).join(SEP_R);
+  return b64u(bgColor.replace('#','')+SEP_F+def+SEP_F+recs);
+}
+function deserializeState(s){ const payload=unb64u(s); const seg=payload.split(SEP_F);
+  const bg="#"+seg[0], def=seg[1]||""; const recs=(seg[2]||"").length? seg[2].split(SEP_R):[];
+  return { bg, def, tvs:recs.map(r=>{ const tp=r.split(SEP_T); const p=tp[0].split(",");
+    const o={skin:SKINORDER[+p[0]]||"wood",x:parseInt(p[1],36),y:parseInt(p[2],36),w:parseInt(p[3],36),h:parseInt(p[4],36),
+      a:parseInt(p[5],36),flags:+p[6],fs:parseInt(p[7],36)};
+    if(tp.length>1) o.txt=tp[1];
+    return o; }) };
+}
+function applyState(stObj){
+  [...TVS].forEach(t=>t.parent.remove()); TVS.length=0;
+  if(stObj.bg){ bgColor=stObj.bg; ws.style.background=bgColor; paintBg(); }
+  stObj.tvs.forEach(o=>{
+    const parts = (o.txt!==undefined)? o.txt.split(SEP_S) : [stObj.def];
+    const st=spawnTV(o.skin,o.x,o.y,o.w,o.h, parts[0]||"");
+    st.screens.forEach((sc,i)=>{ sc.ta.value = parts[i]!==undefined?parts[i]:""; });
+    st.angle=o.a||0; st.sx=(o.flags&1)?-1:1; st.sy=(o.flags&2)?-1:1; st.fontSize=o.fs||15;
+    st.screens.forEach(sc=> sc.ta.style.fontSize=(o.fs||15)+"px");
+    st.applyTransform();
+  });
+}
+
+/* ----- QR render ----- */
+function renderQR(text, canvas, px){
+  let r; try{ r=QR.encode(text,'M'); }catch(e){ return false; }
+  const q=4, dim=r.size+2*q, S=Math.max(2,Math.floor(px/dim));
+  canvas.width=dim*S; canvas.height=dim*S;
+  const ctx=canvas.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.fillStyle='#000';
+  for(let y=0;y<r.size;y++) for(let x=0;x<r.size;x++) if(r.modules[y][x]) ctx.fillRect((x+q)*S,(y+q)*S,S,S);
+  return 'v'+r.version+r.level;
+}
+function shareURL(withState){
+  const base=(location.origin&&location.origin!=='null')?(location.origin+location.pathname):location.href.split('#')[0];
+  return withState ? base+'#err='+serializeState()+'&ar=1' : base+'#ar=1';
+}
+function updateQR(){
+  const cvs=$("#arQRcanvas"); let url=shareURL(true); let ok=renderQR(url,cvs,232); let warn="";
+  if(!ok){ url=shareURL(false); ok=renderQR(url,cvs,232); warn=I18N[LANG].qr_toolong; }
+  $("#arQRurl").textContent=url;
+  $("#arQRwarn").textContent = warn || (location.protocol==='file:'? I18N[LANG].qr_filewarn : "");
+}
+
+/* ----- open AR overlay ----- */
+function buildARSummary(){
+  const summary=TVS.map(st=>{ const t=st.screens.map(o=>o.ta.value.replace(/\n/g," ")).filter(Boolean).join(" / ");
+    const fx=st.sx<0?" ↔":"", fy=st.sy<0?" ↕":"";
+    return `${st.parent.dataset.skin||""} ∠${Math.round(st.angle)}°${fx}${fy} “${t}”`; }).join("   ·   ");
+  $("#arSummary").textContent="▣ 3D scene ("+TVS.length+" units): "+summary;
+}
+let _arTimer=null;
+function showArStatus(html){ const e=$("#arStatus"); if(!e) return; e.innerHTML=html||""; e.style.display=html?"block":"none"; }
+(function(){ const mv=$("#mv"); if(!mv) return;
+  mv.addEventListener('load', ()=>{ clearTimeout(_arTimer); showArStatus(""); });
+  mv.addEventListener('error', ()=>{ clearTimeout(_arTimer); showArStatus(I18N[LANG].ar_loaderr); });
+})();
+// Detect in-app browsers (Naver/Kakao/Google app/etc.) where WebXR is blocked
+function isInAppBrowser(){
+  const ua=navigator.userAgent||"";
+  if(/NAVER|KAKAOTALK|DaumApps|Instagram|FBAN|FBAV|FB_IAB|Line\/|Snapchat|Twitter|GSA\/|; wv\)/i.test(ua)) return true;
+  // iOS WKWebView (in-app) lacks the "Safari" token that real Safari/Chrome-iOS have
+  if(/(iPhone|iPod|iPad)/.test(ua) && !/Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua)) return true;
+  return false;
+}
+function openAR(){
+  buildARSummary();
+  const ok=buildAndLoadGLB(); updateQR(); $("#arOverlay").classList.add("on");
+  $("#arInApp").style.display = isInAppBrowser() ? "block" : "none";
+  if(ok){ showArStatus(I18N[LANG].ar_loading);
+    clearTimeout(_arTimer); _arTimer=setTimeout(()=>showArStatus(I18N[LANG].ar_loadslow), 12000); }
+}
+$("#arBtn").onclick=openAR;
+$("#arClose").onclick=()=>{ clearTimeout(_arTimer); showArStatus(""); $("#arOverlay").classList.remove("on"); };
+
+/* =========================================================
+   INITIAL LAYOUT
+   ========================================================= */
+let _inited=false;
+function init(){
+  if(_inited) return; _inited=true;
+  resizeBg(); ws.style.background=bgColor; paintBg();
+  const r = ws.getBoundingClientRect();
+  const wsW = r.width||900, wsH = r.height||650;
+
+  // 4 circuit tiles scattered as background motifs (left side)
+  makeTile(36, 70, 120,120, 0);
+  makeTile(40, 250,120,120, 4);
+  makeTile(170, 150,120,120, 1);
+  makeTile(150, 330,120,120, 5);
+
+  // If a shared state is present in the URL, rebuild that scene; else the default robot.
+  const hash = location.hash || "";
+  const sm = /[#&]err=([^&]+)/.exec(hash);
+  const autoAR = /[#&]ar=1/.test(hash);
+  let loaded=false;
+  if(sm){ try{ applyState(deserializeState(sm[1])); loaded=true; }catch(e){ console.warn("state load failed",e); } }
+  if(!loaded) buildDefaultRobot(wsW, wsH);
+
+  setMode("move");
+  if(autoAR) setTimeout(()=>{ if(TVS.length) openAR(); }, 700);
+}
+function buildDefaultRobot(wsW, wsH){
+  const flag = ($("#countryFlag").value||"🇰🇷")+" "+($("#countryName").value||"대한민국");
+  const person = $("#personName").value || "다산 정약용";
+  const txt = flag+"\n"+person;
+  const cx = Math.min(wsW-160, Math.max(420, wsW*0.62));   // robot centre, kept on-screen
+  const topY = Math.max(8, Math.min(40, wsH*0.04));
+  function pose(skin,x,y,w,h,t,angle){ const st=spawnTV(skin, Math.round(x), Math.round(y), w, h, t===undefined?txt:t);
+    if(angle){ st.angle=angle; st.applyTransform(); } return st; }
+  pose("round",   cx-78,  topY,        156,166);                       // head
+  pose("radio",   cx-250, topY+128,    150,116, "", -16);              // left arm (raised)
+  pose("radio",   cx+108, topY+118,    150,116, "",  16);              // right arm (raised)
+  pose("dual",    cx-138, topY+150,    276,176);                       // torso (two screens)
+  pose("console", cx-132, topY+318,    128,210);                       // left leg
+  pose("console", cx+8,   topY+318,    128,210);                       // right leg
+}
+window.addEventListener("resize", ()=>{ resizeBg(); paintBg(); });
+applyLang("ko");
+if(document.readyState==="loading") window.addEventListener("DOMContentLoaded", init);
+else init();
+</script>
+</body>
+</html>
